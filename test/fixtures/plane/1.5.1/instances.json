@@ -1,0 +1,15 @@
+{
+ "instance": {
+  "id": "00000000-0000-0000-0000-000000000006",
+  "current_version": "1.5.1",
+  "latest_version": "v1.5.1",
+  "edition": "PLANE_COMMUNITY",
+  "is_setup_done": true,
+  "domain": "plane.example.test"
+ },
+ "config": {
+  "is_email_password_enabled": true,
+  "is_magic_login_enabled": false,
+  "file_size_limit": 52428800.0
+ }
+}

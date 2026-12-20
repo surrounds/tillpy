@@ -1,0 +1,174 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/providers.dart';
+import '../../core/database/app_database.dart';
+import '../connections/error_text.dart';
+
+class ProjectsScreen extends ConsumerWidget {
+  const ProjectsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final connections = ref.watch(connectionsProvider);
+    final projects = ref.watch(projectsProvider);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Projects'),
+        actions: [
+          IconButton(
+            key: const Key('openConnections'),
+            tooltip: 'Connections',
+            icon: const Icon(Icons.dns_outlined),
+            onPressed: () => context.push('/connections'),
+          ),
+        ],
+      ),
+      body: switch ((connections, projects)) {
+        (AsyncData(value: final cs), AsyncData(value: final ps)) => cs.isEmpty
+            ? const _NoConnections()
+            : RefreshIndicator(
+                onRefresh: () => ref.read(projectSyncProvider).syncAll(),
+                child: _ProjectList(connections: cs, projects: ps),
+              ),
+        (AsyncError(:final error), _) || (_, AsyncError(:final error)) =>
+          Center(child: Text('Could not read local data: ${error.runtimeType}')),
+        _ => const Center(child: CircularProgressIndicator()),
+      },
+    );
+  }
+}
+
+class _NoConnections extends StatelessWidget {
+  const _NoConnections();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.dns_outlined, size: 48),
+            const SizedBox(height: 16),
+            Text('Connect your first server', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            const Text(
+              'Projects and tasks come straight from your own Plane server. Nothing goes through ours.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              key: const Key('addFirstConnection'),
+              onPressed: () => context.push('/connections/add'),
+              icon: const Icon(Icons.add),
+              label: const Text('Add connection'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProjectList extends StatelessWidget {
+  const _ProjectList({required this.connections, required this.projects});
+
+  final List<Connection> connections;
+  final List<(Connection, Project)> projects;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    for (final c in connections) {
+      final own = projects.where((p) => p.$1.id == c.id).map((p) => p.$2).toList();
+      children.add(_ConnectionHeader(connection: c, count: own.length));
+      String? workspace;
+      for (final p in own) {
+        if (p.workspaceSlug != workspace) {
+          workspace = p.workspaceSlug;
+          children.add(Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text(workspace, style: Theme.of(context).textTheme.labelMedium),
+          ));
+        }
+        children.add(_ProjectTile(project: p));
+      }
+      if (own.isEmpty && c.lastSyncedAt == null && c.lastErrorKind == null) {
+        children.add(const ListTile(leading: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)), title: Text('Loading projects…')));
+      }
+    }
+    return ListView(physics: const AlwaysScrollableScrollPhysics(), children: children);
+  }
+}
+
+class _ConnectionHeader extends StatelessWidget {
+  const _ConnectionHeader({required this.connection, required this.count});
+  final Connection connection;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final error = providerErrorKindFromName(connection.lastErrorKind);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          leading: CircleAvatar(backgroundColor: Color(connection.color), radius: 8),
+          title: Text(connection.name, style: theme.textTheme.titleMedium),
+          subtitle: Text(connection.lastSyncedAt == null
+              ? 'Not synced yet'
+              : '$count projects · synced ${_ago(connection.lastSyncedAt!)}'),
+        ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              describeProviderError(error),
+              key: Key('syncError-${connection.id}'),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inHours < 1) return '${d.inMinutes} min ago';
+    if (d.inDays < 1) return '${d.inHours} h ago';
+    return '${d.inDays} d ago';
+  }
+}
+
+class _ProjectTile extends StatelessWidget {
+  const _ProjectTile({required this.project});
+  final Project project;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _parseColor(project.color) ?? Theme.of(context).colorScheme.primary;
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: color.withValues(alpha: 0.15),
+        child: project.emoji != null
+            ? Text(project.emoji!, style: const TextStyle(fontSize: 18))
+            : Text(
+                project.identifier.isEmpty ? '?' : project.identifier.characters.first,
+                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+      ),
+      title: Text(project.name),
+      subtitle: Text(project.identifier),
+    );
+  }
+
+  static Color? _parseColor(String? hex) {
+    if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
+    return Color(int.parse(hex.substring(1), radix: 16) | 0xFF000000);
+  }
+}

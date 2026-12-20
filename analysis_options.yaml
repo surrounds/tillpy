@@ -1,0 +1,13 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - "**/*.g.dart"
+
+linter:
+  rules:
+    # Private fields with public named parameters read better in constructors.
+    prefer_initializing_formals: false
