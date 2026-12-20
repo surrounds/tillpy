@@ -10,7 +10,7 @@ supported server is **Plane Community Edition**.
 - Data is cached on the device; lists, filters and search work from the local copy.
 - Works with home servers on plain http inside your network, after an explicit warning.
 
-Status: early development, phase 3 of 5 done (tasks, calendar, reminders, search, favorites).
+Status: preparing the first store release (phase 4 of 5).
 
 This project is not affiliated with Plane Software, Inc. "Plane" is used only to name the server
 software the app is compatible with.
@@ -49,6 +49,13 @@ flutter test integration_test/plane_sandbox_test.dart -d <device-id> \
 
 On the empty home screen choose "Try with demo data". It adds two sample connections with
 projects and tasks; remove them in Connections.
+
+## Release builds
+
+- Android: the upload keystore lives outside the repo; `android/key.properties` (gitignored) points to
+  it. Without the file, release builds are signed with the debug key.
+- iOS: automatic signing with the team set in the Xcode project.
+- App icon: `flutter test tool/generate_icons_test.dart` redraws every size.
 
 ## Privacy
 

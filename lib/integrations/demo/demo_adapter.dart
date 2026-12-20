@@ -94,14 +94,14 @@ class DemoAdapter implements ProviderAdapter {
   }
 
   @override
-  Uri webUrlForProjectPages(String workspaceSlug, String projectId) => Uri.parse('https://tillpy.com/demo');
+  Uri webUrlForProjectPages(String workspaceSlug, String projectId) => Uri.parse('https://tillpy.com');
 
   @override
-  Uri webUrlForProject(String workspaceSlug, String projectId) => Uri.parse('https://tillpy.com/demo');
+  Uri webUrlForProject(String workspaceSlug, String projectId) => Uri.parse('https://tillpy.com');
 
   @override
   Uri webUrlForTask(String workspaceSlug, String projectId, String taskId, String key) =>
-      Uri.parse('https://tillpy.com/demo');
+      Uri.parse('https://tillpy.com');
 }
 
 /// One fake server per demo host. Dates are relative to the day the data is

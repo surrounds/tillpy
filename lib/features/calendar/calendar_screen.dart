@@ -337,7 +337,7 @@ class _DayCell extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: '${formatFullDate(day)}, ${items.length} tasks',
+      label: '${formatFullDate(day)}, ${items.length} ${items.length == 1 ? 'task' : 'tasks'}',
       excludeSemantics: true,
       child: InkWell(
         key: Key('day-${day.iso}'),
