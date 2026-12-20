@@ -4,7 +4,10 @@
 library;
 
 enum ProviderType {
-  plane('plane', 'Plane');
+  plane('plane', 'Plane'),
+
+  /// Built-in sample data, no server.
+  demo('demo', 'Demo');
 
   const ProviderType(this.id, this.label);
   final String id;

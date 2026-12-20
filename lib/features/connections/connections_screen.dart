@@ -25,13 +25,11 @@ class ConnectionsScreen extends ConsumerWidget {
             ListTile(
               leading: CircleAvatar(backgroundColor: Color(c.color), radius: 8),
               title: Text(c.name),
-              subtitle: Text('${Uri.parse(c.baseUrl).authority} · ${c.remoteUserName}'
+              key: Key('connection-${c.id}'),
+              subtitle: Text('${c.enabled ? '' : 'Paused · '}${Uri.parse(c.baseUrl).authority} · ${c.remoteUserName}'
                   '${c.serverVersion != null ? ' · Plane ${c.serverVersion}' : ''}'),
-              trailing: IconButton(
-                tooltip: 'Remove',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _confirmRemove(context, ref, c),
-              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/connections/${c.id}'),
             ),
           if (connections.isNotEmpty) const Divider(),
           if (connections.isNotEmpty)
@@ -44,22 +42,6 @@ class ConnectionsScreen extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _confirmRemove(BuildContext context, WidgetRef ref, Connection c) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Remove ${c.name}?'),
-        content: const Text('The token and everything cached from this server will be deleted from this device. '
-            'Nothing changes on the server.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
-        ],
-      ),
-    );
-    if (ok == true) await ref.read(connectionRepositoryProvider).remove(c.id);
   }
 
   Future<void> _confirmRemoveAll(BuildContext context, WidgetRef ref) async {

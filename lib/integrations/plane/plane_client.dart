@@ -48,6 +48,21 @@ class PlaneClient {
     throw const ProviderException(ProviderErrorKind.notThisProvider, 'Expected a JSON object');
   }
 
+  /// POST or PATCH a JSON body and return the JSON object the server sends
+  /// back. Creating is not idempotent: it is never retried after a network
+  /// error, because the first request may have reached the server.
+  Future<Map<String, dynamic>> sendObject(
+    String method,
+    String path,
+    Map<String, dynamic> body, {
+    bool idempotent = false,
+  }) async {
+    final data = await _send(method, path,
+        body: body, priority: RequestPriority.userAction, idempotent: idempotent);
+    if (data is Map<String, dynamic>) return data;
+    throw const ProviderException(ProviderErrorKind.notThisProvider, 'Expected a JSON object');
+  }
+
   /// GET a list endpoint. Plane answers either with a plain JSON array or with
   /// a cursor page `{results, next_cursor, next_page_results, …}`.
   Stream<({List<Map<String, dynamic>> items, String? nextCursor})> getPaged(
@@ -127,6 +142,9 @@ class PlaneClient {
     }
     final detail = _detail(res.data);
     switch (code) {
+      case 400:
+      case 422:
+        throw ProviderException(ProviderErrorKind.rejected, detail, statusCode: code);
       case 401:
         throw ProviderException(ProviderErrorKind.unauthorized, detail, statusCode: code);
       case 403:
@@ -159,6 +177,9 @@ class PlaneClient {
   static String _detail(Object? data) {
     if (data is Map && data['detail'] is String) return data['detail'] as String;
     if (data is Map && data['error'] is String) return data['error'] as String;
+    // Validation errors: {"field": ["message"]}. Field names only, values may
+    // echo user content.
+    if (data is Map && data.isNotEmpty) return 'Rejected fields: ${data.keys.join(', ')}';
     return 'HTTP error';
   }
 

@@ -10,7 +10,7 @@ supported server is **Plane Community Edition**.
 - Data is cached on the device; lists, filters and search work from the local copy.
 - Works with home servers on plain http inside your network, after an explicit warning.
 
-Status: early development (phase 1 of 5: connections and projects).
+Status: early development, phase 2 of 5 done (tasks, editing, comments, home, demo mode).
 
 This project is not affiliated with Plane Software, Inc. "Plane" is used only to name the server
 software the app is compatible with.
@@ -35,6 +35,20 @@ flutter test integration_test/plane_live_test.dart -d <device-id> \
   --dart-define=PLANE_URL=http://192.168.1.10:8088/your-workspace \
   --dart-define=PLANE_TOKEN=<personal access token>
 ```
+
+Write check, limited to one project made for testing (it creates tasks and comments there):
+
+```bash
+flutter test integration_test/plane_sandbox_test.dart -d <device-id> \
+  --dart-define=PLANE_URL=http://192.168.1.10:8088/your-workspace \
+  --dart-define=PLANE_TOKEN=<personal access token> \
+  --dart-define=PLANE_SANDBOX_PROJECT=<project id>
+```
+
+## Try without a server
+
+On the empty home screen choose "Try with demo data". It adds two sample connections with
+projects and tasks; remove them in Connections.
 
 ## Privacy
 

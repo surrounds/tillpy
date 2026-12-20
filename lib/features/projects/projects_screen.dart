@@ -4,7 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/database/app_database.dart';
+import '../../app/theme.dart';
+import '../../domain/entities/tasks.dart';
 import '../connections/error_text.dart';
+import '../home/home_screen.dart';
+import '../tasks/task_widgets.dart';
 
 class ProjectsScreen extends ConsumerWidget {
   const ProjectsScreen({super.key});
@@ -27,48 +31,15 @@ class ProjectsScreen extends ConsumerWidget {
       ),
       body: switch ((connections, projects)) {
         (AsyncData(value: final cs), AsyncData(value: final ps)) => cs.isEmpty
-            ? const _NoConnections()
+            ? const NoConnections()
             : RefreshIndicator(
-                onRefresh: () => ref.read(projectSyncProvider).syncAll(),
+                onRefresh: () => ref.read(projectSyncProvider).syncAll(forceSweep: true),
                 child: _ProjectList(connections: cs, projects: ps),
               ),
         (AsyncError(:final error), _) || (_, AsyncError(:final error)) =>
           Center(child: Text('Could not read local data: ${error.runtimeType}')),
         _ => const Center(child: CircularProgressIndicator()),
       },
-    );
-  }
-}
-
-class _NoConnections extends StatelessWidget {
-  const _NoConnections();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.dns_outlined, size: 48),
-            const SizedBox(height: 16),
-            Text('Connect your first server', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            const Text(
-              'Projects and tasks come straight from your own Plane server. Nothing goes through ours.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              key: const Key('addFirstConnection'),
-              onPressed: () => context.push('/connections/add'),
-              icon: const Icon(Icons.add),
-              label: const Text('Add connection'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -119,7 +90,10 @@ class _ConnectionHeader extends StatelessWidget {
         ListTile(
           leading: CircleAvatar(backgroundColor: Color(connection.color), radius: 8),
           title: Text(connection.name, style: theme.textTheme.titleMedium),
-          subtitle: Text(connection.lastSyncedAt == null
+          onTap: () => context.push('/connections/${connection.id}'),
+          subtitle: Text(!connection.enabled
+              ? 'Paused'
+              : connection.lastSyncedAt == null
               ? 'Not synced yet'
               : '$count projects · synced ${_ago(connection.lastSyncedAt!)}'),
         ),
@@ -145,14 +119,20 @@ class _ConnectionHeader extends StatelessWidget {
   }
 }
 
-class _ProjectTile extends StatelessWidget {
+class _ProjectTile extends ConsumerWidget {
   const _ProjectTile({required this.project});
   final Project project;
 
   @override
-  Widget build(BuildContext context) {
-    final color = _parseColor(project.color) ?? Theme.of(context).colorScheme.primary;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(projectStatsProvider).value?['${project.connectionId}/${project.externalId}'] ?? const {};
+    final color = parseHexColor(project.color) ?? Theme.of(context).colorScheme.primary;
     return ListTile(
+      key: Key('project-${project.externalId}'),
+      onTap: () => context.push('/projects/${project.connectionId}/${project.externalId}'),
+      // Room for the progress bar under the counts.
+      isThreeLine: stats.isNotEmpty,
+      trailing: const Icon(Icons.chevron_right),
       leading: CircleAvatar(
         backgroundColor: color.withValues(alpha: 0.15),
         child: project.emoji != null
@@ -163,12 +143,56 @@ class _ProjectTile extends StatelessWidget {
               ),
       ),
       title: Text(project.name),
-      subtitle: Text(project.identifier),
+      subtitle: ProjectProgress(identifier: project.identifier, stats: stats),
     );
   }
+}
 
-  static Color? _parseColor(String? hex) {
-    if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
-    return Color(int.parse(hex.substring(1), radix: 16) | 0xFF000000);
+/// Task counts by status category as a thin bar, with open and done totals.
+class ProjectProgress extends StatelessWidget {
+  const ProjectProgress({super.key, required this.identifier, required this.stats});
+  final String identifier;
+  final Map<TaskCategory, int> stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = TillpyColors.of(context);
+    int n(TaskCategory c) => stats[c] ?? 0;
+    final done = n(TaskCategory.done);
+    final open = n(TaskCategory.backlog) + n(TaskCategory.todo) + n(TaskCategory.inProgress);
+    final segments = [
+      (TaskCategory.done, Palette.done),
+      (TaskCategory.inProgress, Palette.amber),
+      (TaskCategory.todo, colors.textSecondary),
+      (TaskCategory.backlog, colors.line),
+    ];
+    final total = segments.fold(0, (sum, s) => sum + n(s.$1));
+    final label = total == 0 ? identifier : '$identifier · $open open · $done done';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, semanticsLabel: label),
+        if (total > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: SizedBox(
+                  height: 5,
+                  child: Row(
+                    // Fill the bar's height; an empty ColoredBox would collapse to 0.
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (cat, color) in segments)
+                        if (n(cat) > 0) Expanded(flex: n(cat), child: ColoredBox(color: color)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }

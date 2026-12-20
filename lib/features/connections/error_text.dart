@@ -22,6 +22,8 @@ String describeProviderError(ProviderErrorKind kind, {bool insecure = false, boo
       return 'The token works, but it cannot open this workspace. Check the workspace slug.';
     case ProviderErrorKind.notFound:
       return 'Not found on this server. Check the address and the workspace slug.';
+    case ProviderErrorKind.rejected:
+      return 'The server did not accept this change.';
     case ProviderErrorKind.rateLimited:
       return 'The server asked to slow down. The app will retry shortly.';
     case ProviderErrorKind.server:
@@ -38,3 +40,13 @@ ProviderErrorKind? providerErrorKindFromName(String? name) {
   }
   return ProviderErrorKind.unexpected;
 }
+
+/// Explanation for a failed edit, comment or task creation.
+String describeEditError(ProviderErrorKind kind) => switch (kind) {
+      ProviderErrorKind.forbidden => 'You don’t have permission to change this.',
+      ProviderErrorKind.notFound => 'This item no longer exists on the server. Pull down to refresh.',
+      ProviderErrorKind.rejected => 'The server did not accept this change.',
+      ProviderErrorKind.network || ProviderErrorKind.insecureTransport =>
+        'Could not reach the server. The change was not saved.',
+      _ => describeProviderError(kind),
+    };
