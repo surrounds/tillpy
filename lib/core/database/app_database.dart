@@ -198,6 +198,35 @@ class PendingMutations extends Table {
   TextColumn get lastError => text().nullable()();
 }
 
+/// Starred projects. Local only: sync never writes here.
+class Favorites extends Table {
+  TextColumn get connectionId => text().references(Connections, #id, onDelete: KeyAction.cascade)();
+  TextColumn get projectId => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {connectionId, projectId};
+}
+
+/// Device settings as key and JSON-encoded value.
+class Settings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+/// A reminder the user set for one task, at a moment of their choosing.
+class TaskReminders extends Table {
+  TextColumn get connectionId => text().references(Connections, #id, onDelete: KeyAction.cascade)();
+  TextColumn get taskId => text()();
+  DateTimeColumn get at => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {connectionId, taskId};
+}
+
 @DriftDatabase(tables: [
   Connections,
   Workspaces,
@@ -212,16 +241,22 @@ class PendingMutations extends Table {
   Comments,
   SyncCursors,
   PendingMutations,
+  Favorites,
+  Settings,
+  TaskReminders,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) => m.createAll(),
+        onCreate: (m) async {
+          await m.createAll();
+          await _createSearchIndex();
+        },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
             for (final TableInfo<Table, Object?> table in [
@@ -242,11 +277,56 @@ class AppDatabase extends _$AppDatabase {
             await m.createIndex(tasksDue);
             await m.createIndex(taskAssigneesMember);
           }
+          if (from < 3) {
+            await m.createTable(favorites);
+            await m.createTable(settings);
+            await m.createTable(taskReminders);
+            await _createSearchIndex();
+            await _rebuildSearchIndex();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+
+  /// Full-text index over task names and descriptions, comments and
+  /// projects. Kept in step by triggers, so every write path (sync upserts,
+  /// sweeps, edits, cascades) updates it without extra code.
+  Future<void> _createSearchIndex() async {
+    await customStatement('''
+      CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
+        kind UNINDEXED, connection_id UNINDEXED, ref_id UNINDEXED, task_id UNINDEXED,
+        title, body, tokenize = 'unicode61 remove_diacritics 2')''');
+    const taskRow = "'task', NEW.connection_id, NEW.external_id, NEW.external_id, NEW.name, COALESCE(NEW.description_text, '')";
+    const commentRow = "'comment', NEW.connection_id, NEW.external_id, NEW.task_id, '', NEW.body_text";
+    const projectRow =
+        "'project', NEW.connection_id, NEW.external_id, NULL, NEW.name, NEW.identifier || ' ' || COALESCE(NEW.description, '')";
+    String del(String kind, String alias) =>
+        "DELETE FROM search_index WHERE kind = '$kind' AND connection_id = $alias.connection_id AND ref_id = $alias.external_id;";
+    for (final (table, kind, row, live) in [
+      ('tasks', 'task', taskRow, 'NEW.deleted = 0'),
+      ('comments', 'comment', commentRow, '1'),
+      ('projects', 'project', projectRow, 'NEW.deleted = 0'),
+    ]) {
+      await customStatement('CREATE TRIGGER IF NOT EXISTS ${table}_si_insert AFTER INSERT ON $table WHEN $live '
+          'BEGIN INSERT INTO search_index VALUES ($row); END');
+      await customStatement('CREATE TRIGGER IF NOT EXISTS ${table}_si_update AFTER UPDATE ON $table '
+          'BEGIN ${del(kind, 'OLD')} INSERT INTO search_index SELECT $row WHERE $live; END');
+      await customStatement('CREATE TRIGGER IF NOT EXISTS ${table}_si_delete AFTER DELETE ON $table '
+          'BEGIN ${del(kind, 'OLD')} END');
+    }
+  }
+
+  Future<void> _rebuildSearchIndex() async {
+    await customStatement('DELETE FROM search_index');
+    await customStatement("INSERT INTO search_index SELECT 'task', connection_id, external_id, external_id, name, "
+        "COALESCE(description_text, '') FROM tasks WHERE deleted = 0");
+    await customStatement("INSERT INTO search_index SELECT 'comment', connection_id, external_id, task_id, '', body_text "
+        'FROM comments');
+    await customStatement("INSERT INTO search_index SELECT 'project', connection_id, external_id, NULL, name, "
+        "identifier || ' ' || COALESCE(description, '') FROM projects WHERE deleted = 0");
+  }
 
   static QueryExecutor _open() => driftDatabase(name: 'tillpy');
 }

@@ -132,10 +132,11 @@ class DueChip extends StatelessWidget {
 }
 
 class TaskTile extends StatelessWidget {
-  const TaskTile({super.key, required this.item, required this.today, this.showProject = true});
+  const TaskTile({super.key, required this.item, required this.today, this.showProject = true, this.showDue = true});
   final TaskItem item;
   final LocalDate today;
   final bool showProject;
+  final bool showDue;
 
   @override
   Widget build(BuildContext context) {
@@ -155,20 +156,21 @@ class TaskTile extends StatelessWidget {
             ? theme.textTheme.bodyLarge?.copyWith(color: secondary, decoration: TextDecoration.lineThrough)
             : theme.textTheme.bodyLarge,
       ),
-      subtitle: Row(
-        children: [
-          if (item.priority != TaskPriority.none) ...[PriorityDot(item.priority), const SizedBox(width: 6)],
-          Flexible(
-            child: Text(
-              showProject ? '${item.key} · ${item.project.name}' : item.key,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(color: secondary),
-            ),
-          ),
-        ],
+      // One text with the dot inline: it always ellipsizes instead of
+      // overflowing in narrow places such as the calendar.
+      subtitle: Text.rich(
+        TextSpan(children: [
+          if (item.priority != TaskPriority.none) ...[
+            WidgetSpan(alignment: PlaceholderAlignment.middle, child: PriorityDot(item.priority)),
+            const TextSpan(text: '  '),
+          ],
+          TextSpan(text: showProject ? '${item.key} · ${item.project.name}' : item.key),
+        ]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall?.copyWith(color: secondary),
       ),
-      trailing: item.dueDate == null ? null : DueChip(due: item.dueDate!, today: today, closed: closed),
+      trailing: item.dueDate == null || !showDue ? null : DueChip(due: item.dueDate!, today: today, closed: closed),
     );
   }
 }
@@ -185,7 +187,14 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
       child: Row(
         children: [
-          Text(title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
           if (count != null) ...[
             const SizedBox(width: 8),
             Text('$count', style: theme.textTheme.titleSmall?.copyWith(color: TillpyColors.of(context).textSecondary)),

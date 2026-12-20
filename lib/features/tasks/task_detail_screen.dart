@@ -10,6 +10,8 @@ import '../../core/text/html_view.dart';
 import '../../domain/adapters/provider_adapter.dart';
 import '../../domain/entities/tasks.dart';
 import '../connections/error_text.dart';
+import '../reminders/reminder_planner.dart';
+import '../settings/settings_screen.dart';
 import 'pickers.dart';
 import 'task_repository.dart';
 import 'task_widgets.dart';
@@ -207,6 +209,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 if (r != null && r.value != item.dueDate) await _update(item, TaskPatch(dueDate: r));
               },
             ),
+            _ReminderRow(item: item),
             _Property(
               key: const Key('assigneesRow'),
               icon: const Icon(Icons.person_outline, size: 20),
@@ -360,6 +363,85 @@ class _CommentTile extends StatelessWidget {
           HtmlView(item.comment.bodyHtml, baseUrl: baseUrl),
         ],
       ),
+    );
+  }
+}
+
+/// Default reminder (from settings) or a custom moment for this task.
+class _ReminderRow extends ConsumerWidget {
+  const _ReminderRow({required this.item});
+  final TaskItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(reminderSettingsProvider).value ?? const ReminderSettings();
+    final custom = ref.watch(customReminderProvider((item.connectionId, item.id))).value;
+    final l = MaterialLocalizations.of(context);
+    String moment(DateTime t) =>
+        '${formatFullDate(LocalDate.fromDateTime(t))}, ${l.formatTimeOfDay(TimeOfDay.fromDateTime(t), alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat)}';
+    final value = !settings.enabled
+        ? 'Off'
+        : custom != null
+            ? moment(custom)
+            : item.dueDate == null
+                ? 'None (no due date)'
+                : 'Default, ${formatMinutes(context, settings.dueMinutes)}';
+    return _Property(
+      key: const Key('reminderRow'),
+      icon: const Icon(Icons.notifications_none, size: 20),
+      label: 'Reminder',
+      value: value,
+      onTap: () async {
+        if (!settings.enabled) {
+          context.push('/settings');
+          return;
+        }
+        final service = ref.read(reminderServiceProvider);
+        final action = await showModalBottomSheet<String>(
+          context: context,
+          showDragHandle: true,
+          builder: (context) => SizedBox(
+            width: double.infinity,
+            child: SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    key: const Key('reminderCustom'),
+                    leading: const Icon(Icons.edit_notifications_outlined),
+                    title: const Text('Pick date and time'),
+                    onTap: () => Navigator.pop(context, 'custom'),
+                  ),
+                  if (custom != null)
+                    ListTile(
+                      key: const Key('reminderDefault'),
+                      leading: const Icon(Icons.restore),
+                      title: const Text('Use the default reminder'),
+                      onTap: () => Navigator.pop(context, 'default'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+        if (action == 'default') {
+          await service.setCustomReminder(item.connectionId, item.id, null);
+        } else if (action == 'custom' && context.mounted) {
+          final now = DateTime.now();
+          final base = custom ?? item.dueDate?.toDateTime().add(Duration(minutes: settings.dueMinutes)) ?? now;
+          final date = await showDatePicker(
+            context: context,
+            initialDate: base.isBefore(now) ? now : base,
+            firstDate: DateTime(now.year, now.month, now.day),
+            lastDate: DateTime(now.year + 5),
+          );
+          if (date == null || !context.mounted) return;
+          final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(base));
+          if (time == null) return;
+          await service.setCustomReminder(
+              item.connectionId, item.id, DateTime(date.year, date.month, date.day, time.hour, time.minute));
+        }
+      },
     );
   }
 }

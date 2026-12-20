@@ -8,6 +8,8 @@ import 'package:tillpy/app/providers.dart';
 import 'package:tillpy/core/database/app_database.dart';
 import 'package:tillpy/core/security/credential_store.dart';
 
+import '../support/fake_notifications.dart';
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -179,5 +181,73 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('demo data: search, calendar views, favorites', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        credentialStoreProvider.overrideWithValue(MemoryCredentialStore()),
+        notificationPortProvider.overrideWithValue(FakeNotificationPort()),
+      ],
+      child: const App(),
+    ));
+    await tester.pumpAndSettle();
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+    }
+
+    Future<void> go(Finder f) async {
+      await tester.tap(f);
+      await settle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await settle();
+    }
+
+    await tester.tap(find.byKey(const Key('tryDemo')));
+    await settle();
+
+    await go(find.byKey(const Key('openSearch')));
+    await tester.enterText(find.byKey(const Key('searchField')), 'tomato');
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle();
+    expect(find.text('Order tomato seeds'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('searchField')), 'gdn-1');
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle();
+    expect(find.text('Task'), findsOneWidget, reason: 'key jump section');
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 500));
+    await settle();
+
+    await go(find.byKey(const Key('navCalendar')));
+    final today = DateTime.now();
+    final iso = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    expect(find.byKey(Key('day-$iso')), findsOneWidget);
+    await tester.tap(find.text('Week'));
+    await settle();
+    expect(find.textContaining('Today ·'), findsOneWidget);
+    await tester.tap(find.text('List'));
+    await settle();
+    expect(find.text('Overdue'), findsOneWidget);
+
+    await go(find.byKey(const Key('navProjects')));
+    final star = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('star-')).first;
+    await tester.tap(star);
+    await settle();
+    expect(find.text('Favorites'), findsOneWidget);
+    await go(find.byKey(const Key('navHome')));
+    expect(find.text('Favorite projects'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
   });
 }

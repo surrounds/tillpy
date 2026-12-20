@@ -86,7 +86,12 @@ abstract interface class ProviderAdapter {
   /// [text] is plain text; the adapter converts it to the provider's format.
   Future<RemoteComment> addComment(String workspaceSlug, String projectId, String taskId, String text);
 
+  /// Server-side search across the workspace. Only when
+  /// [ProviderCapabilities.remoteSearch] is set.
+  Future<List<RemoteTaskRef>> searchTasks(String workspaceSlug, String text);
+
   /// Links to open an entity in the provider's own web app.
   Uri webUrlForProject(String workspaceSlug, String projectId);
   Uri webUrlForTask(String workspaceSlug, String projectId, String taskId, String key);
+  Uri webUrlForProjectPages(String workspaceSlug, String projectId);
 }

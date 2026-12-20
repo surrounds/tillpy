@@ -25,6 +25,7 @@ class DemoAdapter implements ProviderAdapter {
         labels: true,
         taskEditing: true,
         incrementalSync: true,
+        remoteSearch: true,
       );
 
   @override
@@ -81,6 +82,19 @@ class DemoAdapter implements ProviderAdapter {
   @override
   Future<RemoteComment> addComment(String workspaceSlug, String projectId, String taskId, String text) async =>
       _server.addComment(taskId, text);
+
+  @override
+  Future<List<RemoteTaskRef>> searchTasks(String workspaceSlug, String text) async {
+    final q = text.toLowerCase();
+    return [
+      for (final t in _server.tasks)
+        if (t.name.toLowerCase().contains(q))
+          RemoteTaskRef(id: t.id, projectId: t.projectId, sequenceId: t.sequenceId, name: t.name),
+    ];
+  }
+
+  @override
+  Uri webUrlForProjectPages(String workspaceSlug, String projectId) => Uri.parse('https://tillpy.com/demo');
 
   @override
   Uri webUrlForProject(String workspaceSlug, String projectId) => Uri.parse('https://tillpy.com/demo');

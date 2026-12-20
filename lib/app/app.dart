@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/calendar/calendar_screen.dart';
 import '../features/connections/add_connection_screen.dart';
 import '../features/connections/connection_detail_screen.dart';
 import '../features/connections/connections_screen.dart';
@@ -9,6 +10,8 @@ import '../features/home/home_screen.dart';
 import '../features/home/home_sections.dart';
 import '../features/home/task_list_screen.dart';
 import '../features/projects/project_tasks_screen.dart';
+import '../features/search/search_screen.dart';
+import '../features/settings/settings_screen.dart';
 import '../features/projects/projects_screen.dart';
 import '../features/tasks/new_task_screen.dart';
 import '../features/tasks/task_detail_screen.dart';
@@ -21,6 +24,7 @@ GoRouter buildRouter() => GoRouter(
           builder: (context, state, shell) => _Shell(shell: shell),
           branches: [
             StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const HomeScreen())]),
+            StatefulShellBranch(routes: [GoRoute(path: '/calendar', builder: (_, _) => const CalendarScreen())]),
             StatefulShellBranch(routes: [GoRoute(path: '/projects', builder: (_, _) => const ProjectsScreen())]),
           ],
         ),
@@ -28,6 +32,8 @@ GoRouter buildRouter() => GoRouter(
           path: '/projects/:cid/:pid',
           builder: (_, s) => ProjectTasksScreen(connectionId: s.pathParameters['cid']!, projectId: s.pathParameters['pid']!),
         ),
+        GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
+        GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
         GoRoute(
           path: '/list/:kind',
           builder: (_, s) => TaskListScreen(kind: TaskListKind.fromName(s.pathParameters['kind']) ?? TaskListKind.allOpen),
@@ -68,7 +74,32 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sync();
+      _startReminders();
+    });
+  }
+
+  Future<void> _startReminders() async {
+    final port = ref.read(notificationPortProvider);
+    try {
+      await port.init(_openPayload);
+      final launch = await port.launchPayload();
+      if (launch != null) _openPayload(launch);
+    } catch (e) {
+      // Without the plugin (tests, unsupported platform) the app still works.
+      debugPrint('Notifications unavailable: ${e.runtimeType}');
+    }
+    ref.read(reminderServiceProvider).start();
+  }
+
+  /// `task:<connectionId>/<taskId>` opens the task; a digest opens home.
+  void _openPayload(String payload) {
+    if (payload.startsWith('task:')) {
+      _router.push('/tasks/${payload.substring(5)}');
+    } else {
+      _router.go('/');
+    }
   }
 
   @override
@@ -114,6 +145,12 @@ class _Shell extends StatelessWidget {
             icon: Icon(Icons.wb_sunny_outlined),
             selectedIcon: Icon(Icons.wb_sunny),
             label: 'Home',
+          ),
+          NavigationDestination(
+            key: Key('navCalendar'),
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month),
+            label: 'Calendar',
           ),
           NavigationDestination(
             key: Key('navProjects'),

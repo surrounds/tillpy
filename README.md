@@ -10,7 +10,7 @@ supported server is **Plane Community Edition**.
 - Data is cached on the device; lists, filters and search work from the local copy.
 - Works with home servers on plain http inside your network, after an explicit warning.
 
-Status: early development, phase 2 of 5 done (tasks, editing, comments, home, demo mode).
+Status: early development, phase 3 of 5 done (tasks, calendar, reminders, search, favorites).
 
 This project is not affiliated with Plane Software, Inc. "Plane" is used only to name the server
 software the app is compatible with.

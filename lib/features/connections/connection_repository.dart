@@ -173,6 +173,8 @@ class ConnectionRepository {
       await (_db.delete(_db.taskAssignees)..where((a) => a.connectionId.equals(connectionId) & a.taskId.isIn(taskIds))).go();
       await (_db.delete(_db.taskLabels)..where((l) => l.connectionId.equals(connectionId) & l.taskId.isIn(taskIds))).go();
       await (_db.delete(_db.comments)..where((m) => m.connectionId.equals(connectionId) & m.taskId.isIn(taskIds))).go();
+      await (_db.delete(_db.taskReminders)..where((r) => r.connectionId.equals(connectionId) & r.taskId.isIn(taskIds))).go();
+      await (_db.delete(_db.favorites)..where((f) => f.connectionId.equals(connectionId) & f.projectId.isIn(projectIds))).go();
       await (_db.delete(_db.tasks)..where((t) => t.connectionId.equals(connectionId) & t.projectId.isIn(projectIds))).go();
       await (_db.delete(_db.taskStates)..where((t) => t.connectionId.equals(connectionId) & t.projectId.isIn(projectIds))).go();
       await (_db.delete(_db.labels)..where((t) => t.connectionId.equals(connectionId) & t.projectId.isIn(projectIds))).go();

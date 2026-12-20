@@ -241,3 +241,12 @@ class CreateTaskInput {
   final LocalDate? startDate;
   final LocalDate? dueDate;
 }
+
+/// A search hit from the provider: enough to fetch the task.
+class RemoteTaskRef {
+  const RemoteTaskRef({required this.id, required this.projectId, required this.sequenceId, required this.name});
+  final String id;
+  final String projectId;
+  final int sequenceId;
+  final String name;
+}

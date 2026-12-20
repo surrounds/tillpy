@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
+import '../../core/database/app_database.dart';
 import '../../domain/entities/tasks.dart';
 import '../tasks/task_repository.dart';
 import '../tasks/task_widgets.dart';
@@ -31,11 +32,26 @@ class _ProjectTasksScreenState extends ConsumerState<ProjectTasksScreen> {
         ?.where((p) => p.$1.id == widget.connectionId && p.$2.externalId == widget.projectId)
         .firstOrNull;
     final today = LocalDate.fromDateTime(ref.watch(clockProvider)());
+    final favorite =
+        ref.watch(favoritesProvider).value?.contains('${widget.connectionId}/${widget.projectId}') ?? false;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(project?.$2.name ?? 'Project'),
         actions: [
+          IconButton(
+            key: const Key('projectStar'),
+            tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
+            icon: Icon(favorite ? Icons.star : Icons.star_border),
+            onPressed: () => ref.read(favoritesRepositoryProvider).toggle(widget.connectionId, widget.projectId),
+          ),
+          if (project != null)
+            IconButton(
+              key: const Key('projectPages'),
+              tooltip: 'Pages',
+              icon: const Icon(Icons.article_outlined),
+              onPressed: () => _showPages(context, project.$1, project.$2),
+            ),
           if (project != null)
             IconButton(
               tooltip: 'Open in browser',
@@ -65,6 +81,42 @@ class _ProjectTasksScreenState extends ConsumerState<ProjectTasksScreen> {
         AsyncError(:final error) => Center(child: Text('Could not read local data: ${error.runtimeType}')),
         _ => const Center(child: CircularProgressIndicator()),
       },
+    );
+  }
+
+  Future<void> _showPages(BuildContext context, Connection connection, Project project) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SizedBox(
+        width: double.infinity,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Pages', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                const Text('Plane does not share pages with apps that sign in with an API token yet. '
+                    'Open them in the browser instead.'),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const Key('openPages'),
+                  icon: const Icon(Icons.open_in_new),
+                  label: const Text('Open pages in browser'),
+                  onPressed: () async {
+                    final adapter = await ref.read(connectionRepositoryProvider).adapterFor(connection);
+                    await launchUrl(adapter.webUrlForProjectPages(project.workspaceSlug, project.externalId),
+                        mode: LaunchMode.externalApplication);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

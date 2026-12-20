@@ -39,6 +39,7 @@ class PlaneAdapter implements ProviderAdapter {
         serverSideFilters: false,
         // Ordering by -updated_at lets sync stop at the first unchanged item.
         incrementalSync: true,
+        remoteSearch: true,
       );
 
   String _ws(String slug) => '/api/v1/workspaces/${Uri.encodeComponent(slug)}';
@@ -179,6 +180,27 @@ class PlaneAdapter implements ProviderAdapter {
     );
     return PlaneMappers.comment(j, taskId: taskId);
   }
+
+  @override
+  Future<List<RemoteTaskRef>> searchTasks(String workspaceSlug, String text) async {
+    final j = await _client.getObject('${_ws(workspaceSlug)}/work-items/search/', query: {'search': text});
+    final list = j['issues'];
+    if (list is! List) return const [];
+    return [
+      for (final i in list.whereType<Map<String, dynamic>>())
+        if (i['id'] is String && i['project_id'] is String)
+          RemoteTaskRef(
+            id: i['id'] as String,
+            projectId: i['project_id'] as String,
+            sequenceId: (i['sequence_id'] as num?)?.toInt() ?? 0,
+            name: (i['name'] as String?) ?? '',
+          ),
+    ];
+  }
+
+  @override
+  Uri webUrlForProjectPages(String workspaceSlug, String projectId) =>
+      _client.baseUrl.replace(path: '/$workspaceSlug/projects/$projectId/pages/');
 
   @override
   Uri webUrlForProject(String workspaceSlug, String projectId) =>

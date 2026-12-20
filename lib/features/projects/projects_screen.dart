@@ -22,10 +22,10 @@ class ProjectsScreen extends ConsumerWidget {
         title: const Text('Projects'),
         actions: [
           IconButton(
-            key: const Key('openConnections'),
-            tooltip: 'Connections',
-            icon: const Icon(Icons.dns_outlined),
-            onPressed: () => context.push('/connections'),
+            key: const Key('openSettings'),
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.push('/settings'),
           ),
         ],
       ),
@@ -44,15 +44,22 @@ class ProjectsScreen extends ConsumerWidget {
   }
 }
 
-class _ProjectList extends StatelessWidget {
+class _ProjectList extends ConsumerWidget {
   const _ProjectList({required this.connections, required this.projects});
 
   final List<Connection> connections;
   final List<(Connection, Project)> projects;
 
   @override
-  Widget build(BuildContext context) {
-    final children = <Widget>[];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favorites = ref.watch(favoritesProvider).value ?? const <String>{};
+    final starred = projects.where((p) => favorites.contains('${p.$1.id}/${p.$2.externalId}')).toList();
+    final children = <Widget>[
+      if (starred.isNotEmpty) ...[
+        const SectionHeader('Favorites'),
+        for (final (_, p) in starred) _ProjectTile(project: p, showConnection: true),
+      ],
+    ];
     for (final c in connections) {
       final own = projects.where((p) => p.$1.id == c.id).map((p) => p.$2).toList();
       children.add(_ConnectionHeader(connection: c, count: own.length));
@@ -120,19 +127,27 @@ class _ConnectionHeader extends StatelessWidget {
 }
 
 class _ProjectTile extends ConsumerWidget {
-  const _ProjectTile({required this.project});
+  const _ProjectTile({required this.project, this.showConnection = false});
   final Project project;
+  final bool showConnection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stats = ref.watch(projectStatsProvider).value?['${project.connectionId}/${project.externalId}'] ?? const {};
+    final key = '${project.connectionId}/${project.externalId}';
+    final stats = ref.watch(projectStatsProvider).value?[key] ?? const {};
+    final favorite = ref.watch(favoritesProvider).value?.contains(key) ?? false;
     final color = parseHexColor(project.color) ?? Theme.of(context).colorScheme.primary;
     return ListTile(
       key: Key('project-${project.externalId}'),
       onTap: () => context.push('/projects/${project.connectionId}/${project.externalId}'),
       // Room for the progress bar under the counts.
       isThreeLine: stats.isNotEmpty,
-      trailing: const Icon(Icons.chevron_right),
+      trailing: IconButton(
+        key: Key('star-${project.externalId}${showConnection ? '-fav' : ''}'),
+        tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
+        icon: Icon(favorite ? Icons.star : Icons.star_border, color: favorite ? Palette.amber : null),
+        onPressed: () => ref.read(favoritesRepositoryProvider).toggle(project.connectionId, project.externalId),
+      ),
       leading: CircleAvatar(
         backgroundColor: color.withValues(alpha: 0.15),
         child: project.emoji != null

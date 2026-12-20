@@ -31,6 +31,7 @@ class ProviderCapabilities {
     this.webhooks = false,
     this.serverSideFilters = false,
     this.incrementalSync = false,
+    this.remoteSearch = false,
   });
 
   final bool pages;
@@ -44,6 +45,9 @@ class ProviderCapabilities {
   final bool webhooks;
   final bool serverSideFilters;
   final bool incrementalSync;
+
+  /// Full-text search on the server, for tasks not in the cache.
+  final bool remoteSearch;
 }
 
 class RemoteUser {

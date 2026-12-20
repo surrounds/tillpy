@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
+import '../../core/database/app_database.dart';
 import '../../domain/entities/tasks.dart';
 import '../connections/error_text.dart';
 import '../tasks/task_repository.dart';
@@ -25,6 +26,11 @@ class HomeScreen extends ConsumerWidget {
     final mineOnly = ref.watch(mineOnlyProvider);
     final filter = ref.watch(homeFilterProvider);
     final progress = ref.watch(syncProgressProvider).value ?? const {};
+    final favoriteKeys = ref.watch(favoritesProvider).value ?? const <String>{};
+    final favorites = [
+      for (final p in ref.watch(projectsProvider).value ?? const <(Connection, Project)>[])
+        if (favoriteKeys.contains(projectKey(p.$1.id, p.$2.externalId))) p,
+    ];
     final now = ref.watch(clockProvider)();
     final today = LocalDate.fromDateTime(now);
     final onBar = Theme.of(context).appBarTheme.foregroundColor;
@@ -33,6 +39,12 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Home'),
         actions: [
+          IconButton(
+            key: const Key('openSearch'),
+            tooltip: 'Search',
+            icon: const Icon(Icons.search),
+            onPressed: () => context.push('/search'),
+          ),
           IconButton(
             key: const Key('homeFilter'),
             tooltip: filter == null ? 'Filter projects' : 'Filter projects (on)',
@@ -73,6 +85,7 @@ class HomeScreen extends ConsumerWidget {
                   mineOnly: mineOnly,
                   include: filterOf(filter),
                   filtered: filter != null,
+                  favorites: favorites,
                   notices: [
                     for (final c in cs.where((c) => c.enabled))
                       if (progress[c.id] case final p?)
@@ -103,6 +116,8 @@ class _Notice extends _Row {
 
 class _Shortcuts extends _Row {}
 
+class _Favorites extends _Row {}
+
 class _Header extends _Row {
   _Header(this.title, this.count);
   final String title;
@@ -126,6 +141,7 @@ class _HomeList extends StatelessWidget {
     required this.include,
     required this.filtered,
     required this.notices,
+    required this.favorites,
   });
 
   final List<TaskItem> all;
@@ -135,6 +151,7 @@ class _HomeList extends StatelessWidget {
   final bool Function(TaskItem)? include;
   final bool filtered;
   final List<(bool, String)> notices;
+  final List<(Connection, Project)> favorites;
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +160,7 @@ class _HomeList extends StatelessWidget {
     final rows = <_Row>[
       for (final n in notices) _Notice(n.$1, n.$2),
       _Shortcuts(),
+      if (favorites.isNotEmpty) _Favorites(),
       if (sections.isEmpty && !syncing) _Empty(),
       for (final s in sections) ...[
         _Header(s.title, s.items.length),
@@ -168,6 +186,7 @@ class _HomeList extends StatelessWidget {
               ],
             ),
           ),
+        _Favorites() => _FavoriteChips(favorites),
         _Shortcuts() => _ShortcutChips(all: all, today: today, mineOnly: mineOnly, include: include),
         _Empty() => SizedBox(
             height: 380,
@@ -215,6 +234,40 @@ class _ShortcutChips extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Favorite projects as one-tap shortcuts.
+class _FavoriteChips extends StatelessWidget {
+  const _FavoriteChips(this.favorites);
+  final List<(Connection, Project)> favorites;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader('Favorite projects'),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              for (final (c, p) in favorites)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ActionChip(
+                    key: Key('fav-${p.externalId}'),
+                    avatar: p.emoji == null ? const Icon(Icons.star, size: 16, color: Palette.amber) : Text(p.emoji!),
+                    label: Text(p.name),
+                    onPressed: () => context.push('/projects/${c.id}/${p.externalId}'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

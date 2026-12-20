@@ -57,7 +57,11 @@ class TaskRepository {
 
   // ---------------------------------------------------------------- reading
 
-  Stream<List<TaskItem>> watchTasks({String? connectionId, String? projectId, String? parentId, String? taskId}) {
+  Stream<List<TaskItem>> watchTasks({String? connectionId, String? projectId, String? parentId, String? taskId}) =>
+      _query(connectionId: connectionId, projectId: projectId, parentId: parentId, taskIds: taskId == null ? null : [taskId])
+          .watch();
+
+  _TaskQuery _query({String? connectionId, String? projectId, String? parentId, List<String>? taskIds}) {
     final t = _db.tasks;
     final p = _db.projects;
     final c = _db.connections;
@@ -79,20 +83,39 @@ class TaskRepository {
     if (connectionId != null) where = where & t.connectionId.equals(connectionId);
     if (projectId != null) where = where & t.projectId.equals(projectId);
     if (parentId != null) where = where & t.parentId.equals(parentId);
-    if (taskId != null) where = where & t.externalId.equals(taskId);
+    if (taskIds != null) where = where & t.externalId.isIn(taskIds);
     q
       ..where(where)
       ..orderBy([OrderingTerm.desc(t.remoteUpdatedAt)]);
-    return q.watch().map((rows) => [
-          for (final r in rows)
-            TaskItem(
-              connection: r.readTable(c),
-              project: r.readTable(p),
-              task: r.readTable(t),
-              state: r.readTableOrNull(s),
-              mine: r.read(mine) ?? false,
-            ),
-        ]);
+    return _TaskQuery(
+      q,
+      (r) => TaskItem(
+        connection: r.readTable(c),
+        project: r.readTable(p),
+        task: r.readTable(t),
+        state: r.readTableOrNull(s),
+        mine: r.read(mine) ?? false,
+      ),
+    );
+  }
+
+  /// Every visible task, read once.
+  Future<List<TaskItem>> allTasks() => _query().get();
+
+  /// Tasks by (connection id, task id), in the order given.
+  Future<List<TaskItem>> tasksByKeys(List<(String, String)> keys) async {
+    if (keys.isEmpty) return const [];
+    final byConnection = <String, List<String>>{};
+    for (final (c, t) in keys) {
+      (byConnection[c] ??= []).add(t);
+    }
+    final found = <(String, String), TaskItem>{};
+    for (final MapEntry(key: c, value: ids) in byConnection.entries) {
+      for (final i in await _query(connectionId: c, taskIds: ids).get()) {
+        found[(c, i.id)] = i;
+      }
+    }
+    return [for (final k in keys) ?found[k]];
   }
 
   /// Task counts per project and status category, keyed `connectionId/projectId`.
@@ -267,4 +290,14 @@ class TaskRepository {
     final adapter = await _connections.adapterFor(item.connection);
     return adapter.webUrlForTask(item.project.workspaceSlug, item.project.externalId, item.id, item.key);
   }
+}
+
+/// A task query that can be read once or watched.
+class _TaskQuery {
+  _TaskQuery(this._q, this._map);
+  final JoinedSelectStatement<HasResultSet, dynamic> _q;
+  final TaskItem Function(TypedResult) _map;
+
+  Future<List<TaskItem>> get() async => (await _q.get()).map(_map).toList();
+  Stream<List<TaskItem>> watch() => _q.watch().map((rows) => rows.map(_map).toList());
 }
